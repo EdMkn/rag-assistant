@@ -36,15 +36,14 @@ def _load_text(path: Path) -> list[Document]:
     ]
 
 
-def load_documents():
-    """Parcourt data/ et charge chaque PDF et fichier texte en Document LangChain.
+def load_documents(data_dir: Path = DATA_DIR):
+    """Parcourt data_dir et charge chaque PDF et fichier texte en Document LangChain.
 
-    Chargeur maison basé sur pypdf, pour ne plus dépendre de langchain-community.
-    Chaque document conserve sa source (et son numéro de page pour les PDF),
-    ce qui sert ensuite à citer les sources dans les réponses.
+    data_dir est paramétrable (défaut : DATA_DIR) pour faciliter les tests.
+    Chaque document conserve sa source, et son numéro de page pour les PDF.
     """
     docs = []
-    for path in sorted(DATA_DIR.rglob("*")):
+    for path in sorted(data_dir.rglob("*")):
         if not path.is_file():
             continue
         suffix = path.suffix.lower()
@@ -53,7 +52,6 @@ def load_documents():
         elif suffix in {".txt", ".md"}:
             docs.extend(_load_text(path))
     return docs
-
 
 def build_vector_store(async_mode: bool = False):
     """Instancie le vector store pgvector branché sur les embeddings Mistral.

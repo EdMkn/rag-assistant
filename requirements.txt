@@ -8,3 +8,4 @@ psycopg[binary]
 pgvector
 pypdf
 pydantic-settings
+pytest
