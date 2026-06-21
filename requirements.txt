@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+langchain-core
+langchain-community
+langchain-mistralai
+langchain-postgres
+langchain-text-splitters
+psycopg[binary]
+pgvector
+pypdf
+pydantic-settings
