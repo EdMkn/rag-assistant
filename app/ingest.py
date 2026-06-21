@@ -1,9 +1,10 @@
 from pathlib import Path
 
-from langchain_community.document_loaders import PyPDFLoader, TextLoader
+from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_mistralai import MistralAIEmbeddings
 from langchain_postgres import PGVector
+from pypdf import PdfReader
 
 from app.config import settings
 
@@ -11,12 +12,36 @@ DATA_DIR = Path("data")
 BATCH_SIZE = 50
 
 
-def load_documents():
-    """Parcourt le dossier data/ et charge chaque PDF et fichier texte.
+def _load_pdf(path: Path) -> list[Document]:
+    """Charge un PDF : un Document par page, avec sa source et son numéro de page."""
+    reader = PdfReader(str(path))
+    docs = []
+    for page_number, page in enumerate(reader.pages):
+        docs.append(
+            Document(
+                page_content=page.extract_text() or "",
+                metadata={"source": str(path), "page": page_number},
+            )
+        )
+    return docs
 
-    Retourne une liste de Document LangChain. Chaque document conserve ses
-    métadonnées (source, et numéro de page pour les PDF), qui serviront
-    plus tard à citer les sources dans les réponses.
+
+def _load_text(path: Path) -> list[Document]:
+    """Charge un fichier texte ou markdown en un seul Document."""
+    return [
+        Document(
+            page_content=path.read_text(encoding="utf-8"),
+            metadata={"source": str(path)},
+        )
+    ]
+
+
+def load_documents():
+    """Parcourt data/ et charge chaque PDF et fichier texte en Document LangChain.
+
+    Chargeur maison basé sur pypdf, pour ne plus dépendre de langchain-community.
+    Chaque document conserve sa source (et son numéro de page pour les PDF),
+    ce qui sert ensuite à citer les sources dans les réponses.
     """
     docs = []
     for path in sorted(DATA_DIR.rglob("*")):
@@ -24,18 +49,17 @@ def load_documents():
             continue
         suffix = path.suffix.lower()
         if suffix == ".pdf":
-            docs.extend(PyPDFLoader(str(path)).load())
+            docs.extend(_load_pdf(path))
         elif suffix in {".txt", ".md"}:
-            docs.extend(TextLoader(str(path), encoding="utf-8").load())
+            docs.extend(_load_text(path))
     return docs
 
 
 def build_vector_store(async_mode: bool = False):
     """Instancie le vector store pgvector branché sur les embeddings Mistral.
 
-    async_mode=True crée un moteur asynchrone, nécessaire pour les appels
-    async côté retrieval (ainvoke). Le mode sync reste pour l'ingestion
-    et l'endpoint /ask classique.
+    async_mode=True crée un moteur asynchrone, nécessaire pour le retrieval
+    en streaming. Le mode sync reste pour l'ingestion et le /ask classique.
     """
     embeddings = MistralAIEmbeddings(
         model=settings.embedding_model,
