@@ -19,8 +19,14 @@ PROMPT = ChatPromptTemplate.from_messages(
 )
 
 # Composants instanciés une seule fois au démarrage, réutilisés à chaque requête.
+# Store synchrone : ingestion et /ask classique.
 _store = build_vector_store()
 _retriever = _store.as_retriever(search_kwargs={"k": settings.top_k})
+
+# Store asynchrone : nécessaire pour le retrieval du streaming.
+_async_store = build_vector_store(async_mode=True)
+_async_retriever = _async_store.as_retriever(search_kwargs={"k": settings.top_k})
+
 _llm = ChatMistralAI(
     model=settings.chat_model,
     api_key=settings.mistral_api_key,
@@ -54,3 +60,13 @@ def answer_question(question: str):
     docs = _retriever.invoke(question)
     answer = _chain.invoke({"context": _format_context(docs), "question": question})
     return answer, _extract_sources(docs)
+
+async def stream_answer(question: str):
+    """Générateur async : émet d'abord les sources, puis la réponse morceau par morceau."""
+    docs = await _async_retriever.ainvoke(question)
+    yield {"type": "sources", "data": _extract_sources(docs)}
+
+    async for chunk in _chain.astream(
+        {"context": _format_context(docs), "question": question}
+    ):
+        yield {"type": "token", "data": chunk}

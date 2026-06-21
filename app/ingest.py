@@ -30,11 +30,12 @@ def load_documents():
     return docs
 
 
-def build_vector_store():
+def build_vector_store(async_mode: bool = False):
     """Instancie le vector store pgvector branché sur les embeddings Mistral.
 
-    Centralisé ici pour être réutilisé à l'identique par l'ingestion et,
-    plus tard, par le retrieval de l'endpoint /ask.
+    async_mode=True crée un moteur asynchrone, nécessaire pour les appels
+    async côté retrieval (ainvoke). Le mode sync reste pour l'ingestion
+    et l'endpoint /ask classique.
     """
     embeddings = MistralAIEmbeddings(
         model=settings.embedding_model,
@@ -45,6 +46,7 @@ def build_vector_store():
         collection_name=settings.collection_name,
         connection=settings.database_url,
         use_jsonb=True,
+        async_mode=async_mode,
     )
 
 
